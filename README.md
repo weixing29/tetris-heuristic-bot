@@ -4,6 +4,11 @@
 
 纯本地运行，不联网、无 API 调用、无第三方依赖（只用 Node 内置模块，浏览器用原生 Canvas）。
 
+![自动对局截图](screenshot.png)
+
+> 上图为无头 Chromium 实跑 1212 块后的状态：483 消行、棋盘接近全空。
+> 生成命令：`node shot.mjs screenshot.png 1200 1`
+
 ---
 
 ## 这个项目是什么
@@ -41,7 +46,7 @@ cd tetris-heuristic-bot
 node selftest.mjs                          # 115 项断言 + 行为测试
 node cdp.mjs play --pieces 200             # 无头浏览器里跑网页 bot 并打印战绩
 node cdp.mjs play --pieces 120 --animate   # 有动画（可肉眼观察）
-node cdp.mjs shot out.png                  # 截图
+node shot.mjs screenshot.png 1200 1        # 连打 1200 块并出一张截图
 node tune.mjs lookahead                    # 对比 贪心 vs 前瞻
 node tune.mjs search 300                   # 随机搜索权重（较慢）
 node build-page.mjs                        # 改了 engine.mjs 后必须重跑
@@ -59,6 +64,7 @@ tetris.html       页面：渲染 + 输入 + BOT（内核区由构建脚本生�
 build-page.mjs    把 engine.mjs 内联进 tetris.html，保证只有一份实现
 selftest.mjs      115 项断言 + 行为判据
 cdp.mjs           零依赖 CDP 客户端：无头浏览器实跑 / 截图 / 求值
+shot.mjs          一条命令出图：启动 → 连打 → 截图 → 退出（同一会话内完成）
 tune.mjs          权重搜索（基于 engine.mjs）
 repro.mjs         最小复现：列高 bug 的直接证据
 ```
