@@ -1,0 +1,17 @@
+# 依赖目录（本项目零依赖，仅防御性忽略）
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+
+# 运行产物
+bot-run.png
+best-weights.json
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log

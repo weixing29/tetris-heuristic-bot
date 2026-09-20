@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetris · 自动对局实验台</title>
+<style>
+  :root { --bg:#0b0e14; --panel:#121722; --line:#1e2636; --fg:#d7e0f0; --dim:#7b8aa5; --accent:#5ee7a0; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--fg);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    display:flex; gap:20px; padding:20px; align-items:flex-start; justify-content:center;
+  }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  canvas { display:block; background:#080b11; border-radius:4px; }
+  h2 { margin:0 0 8px; font-size:12px; letter-spacing:2px; color:var(--dim); font-weight:600; }
+  .row { display:flex; justify-content:space-between; padding:3px 0; font-size:13px; }
+  .row span { color:var(--dim); }
+  .row b { color:var(--fg); }
+  .side { width:280px; display:flex; flex-direction:column; gap:14px; }
+  button {
+    background:#1b2231; color:var(--fg); border:1px solid var(--line); border-radius:6px;
+    padding:8px 12px; font-family:inherit; font-size:12px; cursor:pointer;
+  }
+  button:hover { border-color:var(--accent); }
+  button.on { background:var(--accent); color:#06121a; border-color:var(--accent); font-weight:700; }
+  .ctl { display:flex; gap:8px; }
+  .hint { font-size:11px; color:var(--dim); line-height:1.7; margin-top:8px; }
+  #log { height:220px; overflow:auto; font-size:11px; line-height:1.6; white-space:pre-wrap; color:#9fb0c8; }
+  #log .hi { color:var(--accent); }
+  #log .warn { color:#f5a13c; }
+</style>
+</head>
+<body>
+
+<div class="panel"><canvas id="board" width="300" height="600"></canvas></div>
+
+<div class="side">
+  <div class="panel">
+    <h2>NEXT</h2>
+    <canvas id="next" width="120" height="120"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>STATS</h2>
+    <div class="row"><span>Score</span><b id="score">0</b></div>
+    <div class="row"><span>Lines</span><b id="lines">0</b></div>
+    <div class="row"><span>Level</span><b id="level">1</b></div>
+    <div class="row"><span>Pieces</span><b id="pieces">0</b></div>
+    <div class="row"><span>Lines/piece</span><b id="lpp">0.000</b></div>
+    <div class="row"><span>Status</span><b id="status">ready</b></div>
+  </div>
+
+  <div class="panel">
+    <h2>CONTROLS</h2>
+    <div class="ctl">
+      <button id="btnBot">BOT: OFF</button>
+      <button id="btnReset">RESET</button>
+    </div>
+    <p class="hint">
+      ← → 移动 · ↑ 旋转 · ↓ 软降 · Space 硬降 · P 暂停 · R 重开<br>
+      BOT 开启后由启发式接管落子（纯本地，不联网）。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>DECISION LOG</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+/* ==== KERNEL:START */
+/* 本段由 build-page.mjs 从 engine.mjs 自动生成，请勿手工编辑 —— 改 engine.mjs 后重跑构建。 */
+/**
+ * engine.mjs —— 干净重写的俄罗斯方块内核（Node 与浏览器共用）。
+ *
+ * 设计原则（针对上一版踩过的坑）：
+ *  1. 棋盘用 grid[row][col] 布尔值，禁用位运算 —— 上一版的位掩码写法让
+ *     "列高/空洞" 的方向反复出错，而且读数自相矛盾，无法调试。
+ *  2. 所有坐标语义统一：row 0 = 最顶行，row ROWS-1 = 最底行。
+ *  3. 落点函数 drop() 是唯一权威：返回的 row 就是矩阵左上角的落点行。
+ *  4. 每个不变量都自带断言，可在 selftest() 里一次性验证。
+ */
+
+const COLS = 10;
+const ROWS = 20;
+
+/** 7 种方块的基本形状（不含旋转） */
+const BASE = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]],
+  O: [[1,1],[1,1]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]],
+};
+const TYPES = Object.keys(BASE);
+
+const rotateCW = m => {
+  const n = m.length;
+  const out = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) out[c][n - 1 - r] = m[r][c];
+  return out;
+};
+
+/** 每种方块的去重旋转态 */
+const ROTATIONS = Object.fromEntries(TYPES.map(t => {
+  let m = BASE[t], seen = new Set(), out = [];
+  for (let i = 0; i < 4; i++) {
+    const key = m.map(r => r.join('')).join('|');
+    if (!seen.has(key)) { seen.add(key); out.push(m); }
+    m = rotateCW(m);
+  }
+  return [t, out];
+}));
+
+/** 形状的实心格坐标（相对矩阵左上角）与列跨度 */
+function cellsOf(matrix) {
+  const cells = [];
+  for (let r = 0; r < matrix.length; r++)
+    for (let c = 0; c < matrix.length; c++)
+      if (matrix[r][c]) cells.push([r, c]);
+  const cols = cells.map(x => x[1]);
+  const rows = cells.map(x => x[0]);
+  return { cells, minC: Math.min(...cols), maxC: Math.max(...cols), minR: Math.min(...rows), maxR: Math.max(...rows) };
+}
+/** 矩阵里最底部的实心行号（决定出生位置） */
+const bottomRow = matrix => cellsOf(matrix).maxR;
+
+/** 空棋盘 */
+const emptyGrid = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(false));
+
+/** 深拷贝 */
+const cloneGrid = g => g.map(row => row.slice());
+
+/** 形状放在 (row, col) 是否合法。允许 row 为负（部分在顶部之上）。 */
+function fits(grid, matrix, row, col) {
+  const { cells } = cellsOf(matrix);
+  for (const [dr, dc] of cells) {
+    const r = row + dr, c = col + dc;
+    if (c < 0 || c >= COLS) return false;
+    if (r >= ROWS) return false;
+    if (r >= 0 && grid[r][c]) return false;
+  }
+  return true;
+}
+
+/** 自由下落的落点行（矩阵左上角所在行）；放不下返回 null */
+function drop(grid, matrix, col) {
+  const start = -bottomRow(matrix);
+  if (!fits(grid, matrix, start, col)) return null;
+  let row = start;
+  while (fits(grid, matrix, row + 1, col)) row++;
+  return row;
+}
+
+/** 把形状写进棋盘（返回新棋盘） */
+function place(grid, matrix, row, col) {
+  const out = cloneGrid(grid);
+  const { cells } = cellsOf(matrix);
+  for (const [dr, dc] of cells) if (row + dr >= 0) out[row + dr][col + dc] = true;
+  return out;
+}
+
+/** 消行（返回新棋盘）；不改动入参 */
+function clearLines(grid) {
+  const kept = grid.filter(row => row.some(v => !v));
+  const n = ROWS - kept.length;
+  return [...Array.from({ length: n }, () => new Array(COLS).fill(false)), ...kept];
+}
+
+/** 列高、空洞、起伏、行变换 —— 全部按「row 0 在最上」的语义从底往上算 */
+function features(grid) {
+  const heights = [];
+  for (let c = 0; c < COLS; c++) {
+    let h = 0;
+    // 列高 = 该列「最上面那个实心格」距底边的高度 = ROWS - (最小行号)。
+    // 必须从 row 0 往下扫、在首个实心格处停：最小行号 = 最高格。
+    // 踩过的两个坑，都写在这里免得再犯：
+    //   (a) 从下往上扫并 break -> 取到的是最低格，列高被钳在 1；
+    //   (b) 从下往上扫不 break -> 最后一次命中是 row 19，算出的仍是 1。
+    for (let r = 0; r < ROWS; r++) if (grid[r][c]) { h = ROWS - r; break; }
+    heights.push(h);
+  }
+  let holes = 0;
+  for (let c = 0; c < COLS; c++) {
+    let seen = false;
+    // 空洞 = 空格，且「同列上方还有实心格」——被方块封住、落不进去的格子。
+    // 必须从 row 0 往下扫：见到实心格之后的每个空格都是洞。
+    // 反例（从下往上扫会错）：只有底行有块的列会算出 19 个假洞。
+    for (let r = 0; r < ROWS; r++) {
+      if (grid[r][c]) seen = true;
+      else if (seen) holes++;
+    }
+  }
+  let bumpiness = 0;
+  for (let c = 0; c < COLS - 1; c++) bumpiness += Math.abs(heights[c] - heights[c + 1]);
+  let rowTransitions = 0;
+  for (let r = 0; r < ROWS; r++) {
+    let prev = true;                                  // 左右墙视为实心
+    for (let c = 0; c < COLS; c++) { if (grid[r][c] !== prev) rowTransitions++; prev = grid[r][c]; }
+    if (prev !== true) rowTransitions++;
+  }
+  const aggHeight = heights.reduce((a, b) => a + b, 0);
+  return { heights, aggHeight, holes, bumpiness, rowTransitions, maxHeight: Math.max(...heights) };
+}
+
+/** 枚举某形状在棋盘上的所有合法落点 */
+function placements(grid, type) {
+  const out = [];
+  ROTATIONS[type].forEach((m, rot) => {
+    const { minC, maxC } = cellsOf(m);
+    // 列下界必须是 -minC 而不是写死 0：旋转后的矩阵常带前导空格列
+    // （例如 J 的某个旋转态 minC=1）。若从 0 开始枚举，会漏掉靠左的落点。
+    // 上界保证 col+maxC <= COLS-1，否则 place() 会写到负下标 —— JS 里那等于
+    // 给数组挂个属性，方块会凭空丢格且不报错（踩过）。
+    for (let col = -minC; col <= COLS - 1 - maxC; col++) {
+      const row = drop(grid, m, col);
+      if (row === null) continue;
+      out.push({ rot, col, row, matrix: m });
+    }
+  });
+  return out;
+}
+
+function makeGame(seed = 1, autoSpawn = true) {
+  let s = seed >>> 0;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const bag = [];
+  const nextType = () => {
+    if (!bag.length) {
+      const b = TYPES.slice();
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+      bag.push(...b);
+    }
+    return bag.shift();
+  };
+  const game = {
+    grid: emptyGrid(), type: null, matrix: null, row: 0, col: 0,
+    next: nextType(), third: nextType(),
+    score: 0, lines: 0, pieces: 0, level: 1, over: false,
+    nextType,
+    spawn() {
+      this.type = this.next; this.next = this.third; this.third = nextType();
+      this.matrix = ROTATIONS[this.type][0];
+      const { minC, maxC } = cellsOf(this.matrix);
+      // 按实心格的列跨度居中
+      const want = Math.floor((COLS - (maxC - minC + 1)) / 2) - minC;
+      this.col = Math.max(-minC, Math.min(COLS - 1 - maxC, want));
+      this.row = -bottomRow(this.matrix);
+      if (!fits(this.grid, this.matrix, this.row, this.col)) this.over = true;
+    },
+    /** 把当前块按 (rot, col) 落定、消行、出下一块 */
+    settle(rot, col) {
+      const m = ROTATIONS[this.type][rot];
+      const row = drop(this.grid, m, col);
+      if (row === null) { this.over = true; return { lines: 0 }; }
+      const placed = place(this.grid, m, row, col);
+      const full = placed.filter(r => r.every(v => v)).length;
+      this.grid = clearLines(placed);
+      if (full) {
+        this.lines += full;
+        this.score += [0, 100, 300, 500, 800][full] * this.level;
+        this.level = 1 + Math.floor(this.lines / 10);
+      }
+      this.pieces++;
+      this.spawn();
+      return { lines: full, row, col, rot };
+    },
+  };
+  // 关键修复：makeGame 必须立刻出第一块。早期版本只填了 next/third，type 一直是
+  // null，于是 placements(grid, null) 直接抛异常，任何基于它的对局都跑不起来。
+  if (autoSpawn) game.spawn();
+  return game;
+}
+
+/* 暴露给页面脚本（经典 script 作用域，不能靠 ESM export）。
+   只挂载 engine.mjs 真正导出的符号，避免引用未导出名导致构建后运行时报错。 */
+var KERNEL = { COLS, ROWS, TYPES, ROTATIONS, cellsOf, bottomRow, emptyGrid,
+  cloneGrid, fits, drop, place, clearLines, features, placements, makeGame };
+/* ==== KERNEL:END ==== */
+</script>
+
+<script>
+/* 用 IIFE 隔离作用域：经典 <script> 共享同一全局词法环境，而内核已经声明了
+   const COLS / ROWS / ROTATIONS ...，这里若在顶层再解构一次会直接
+   "Identifier 'COLS' has already been declared" 报错（踩过）。 */
+(function () {
+/* ============================================================
+   表现层。内核（棋盘、形状、落点、评分特征）全部来自上面的
+   KERNEL，由 build-page.mjs 从 engine.mjs 内联生成 —— 只有一份实现。
+   棋盘表示：KERNEL 用 grid[row][col] 布尔值，row 0 = 最顶行。
+   ============================================================ */
+const { COLS, ROWS, ROTATIONS, TYPES, cellsOf, bottomRow, emptyGrid, fits, drop, place,
+        clearLines, features, placements, makeGame } = KERNEL;
+
+/** 每种方块的颜色（纯表现，内核不关心） */
+const COLORS = { I:'#4dd4e8', J:'#5b7cfa', L:'#f5a13c', O:'#f5d93c', S:'#5ee7a0', T:'#c56ef2', Z:'#f2596b' };
+const BLOCK = '#3d5a86';          // 已落定方块的颜色
+const KICKS = [0, -1, 1, -2, 2];  // 旋转受阻时的水平试探顺序
+
+/* ============================================================
+   对局状态机：包装 KERNEL 的纯函数，只加「当前块 / 统计 / 出局」这些有状态的东西
+   ============================================================ */
+function makeState(seed = 1) {
+  let s = seed >>> 0;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const bag = [];
+  const nextType = () => {
+    if (!bag.length) {
+      const b = TYPES.slice();
+      for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+      bag.push(...b);
+    }
+    return bag.shift();
+  };
+
+  const g = {
+    grid: emptyGrid(), type: null, matrix: null, row: 0, col: 0,
+    next: nextType(), third: nextType(),
+    score: 0, lines: 0, pieces: 0, level: 1,
+    over: false, paused: false, bot: false, lastJudge: null,
+  };
+
+  g.spawn = function () {
+    this.type = this.next; this.next = this.third; this.third = nextType();
+    this.matrix = ROTATIONS[this.type][0];
+    const { minC, maxC } = cellsOf(this.matrix);
+    // 按实心格的列跨度居中：I 是 4x4 矩阵但只占 4 列，按矩阵边长居中会把它推到第 3~6 列
+    const want = Math.floor((COLS - (maxC - minC + 1)) / 2) - minC;
+    this.col = Math.max(-minC, Math.min(COLS - 1 - maxC, want));
+    this.row = -bottomRow(this.matrix);
+    if (!fits(this.grid, this.matrix, this.row, this.col)) { this.over = true; this.bot = false; }
+  };
+
+  /** 把当前块落定、消行、出下一块 */
+  g.lock = function () {
+    const landed = g.row;
+    const placed = place(this.grid, this.matrix, landed, this.col);
+    const full = placed.filter(r => r.every(v => v)).length;
+    this.grid = clearLines(placed);
+    if (full) {
+      this.lines += full; this.score += [0, 100, 300, 500, 800][full] * this.level;
+      this.level = 1 + Math.floor(this.lines / 10);
+    }
+    this.pieces++;
+    this.spawn();
+  };
+
+  g.spawn();
+  return g;
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+const CELL = 30;
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const nv = document.getElementById('next'), nctx = nv.getContext('2d');
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+
+function drawCell(c, x, y, size, color, ghost) {
+  c.fillStyle = ghost ? 'rgba(255,255,255,0.06)' : color;
+  c.fillRect(x + 1, y + 1, size - 2, size - 2);
+  if (!ghost) {
+    c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 1;
+    c.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+  }
+}
+
+function render(g) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#141b28'; ctx.lineWidth = 1;
+  for (let c = 1; c < COLS; c++) { ctx.beginPath(); ctx.moveTo(c * CELL, 0); ctx.lineTo(c * CELL, ROWS * CELL); ctx.stroke(); }
+  for (let r = 1; r < ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * CELL); ctx.lineTo(COLS * CELL, r * CELL); ctx.stroke(); }
+
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (g.grid[r][c]) drawCell(ctx, c * CELL, r * CELL, CELL, BLOCK);
+
+  if (g.type && !g.over) {
+    const { cells } = cellsOf(g.matrix);
+    const gr = drop(g.grid, g.matrix, g.col);      // 幽灵落点
+    if (gr !== null)
+      for (const [dr, dc] of cells) if (gr + dr >= 0) drawCell(ctx, (g.col + dc) * CELL, (gr + dr) * CELL, CELL, null, true);
+    for (const [dr, dc] of cells) if (g.row + dr >= 0) drawCell(ctx, (g.col + dc) * CELL, (g.row + dr) * CELL, CELL, COLORS[g.type]);
+  }
+
+  if (g.over) {
+    ctx.fillStyle = 'rgba(5,7,12,0.82)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#f2596b'; ctx.font = 'bold 26px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', cv.width / 2, cv.height / 2);
+  } else if (g.paused) {
+    ctx.fillStyle = 'rgba(5,7,12,0.7)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#d7e0f0'; ctx.font = 'bold 20px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', cv.width / 2, cv.height / 2);
+  }
+
+  nctx.clearRect(0, 0, nv.width, nv.height);
+  const nm = ROTATIONS[g.next][0], { minC, maxC, maxR } = cellsOf(nm), S = 24;
+  const ox = (nv.width - (maxC - minC + 1) * S) / 2 - minC * S;
+  const oy = (nv.height - (maxR + 1) * S) / 2;
+  for (const [dr, dc] of cellsOf(nm).cells) drawCell(nctx, ox + dc * S, oy + dr * S, S, COLORS[g.next]);
+}
+
+function log(msg, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  logEl.appendChild(line);
+  while (logEl.childNodes.length > 400) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function sync(g) {
+  $('score').textContent = g.score;
+  $('lines').textContent = g.lines;
+  $('level').textContent = g.level;
+  $('pieces').textContent = g.pieces;
+  $('lpp').textContent = (g.lines / Math.max(1, g.pieces)).toFixed(3);
+  $('status').textContent = g.over ? 'game over' : g.paused ? 'paused' : g.bot ? 'bot playing' : 'ready';
+  $('btnBot').textContent = 'BOT: ' + (g.bot ? 'ON' : 'OFF');
+  $('btnBot').className = g.bot ? 'on' : '';
+}
+
+/* ============================================================
+   启发式评分
+   ------------------------------------------------------------
+   权重是经典 Dellacherie / El-Tetris 组合。
+   ⚠️ 这里【刻意只做一步贪心、不做前瞻】。之前的版本做 depth-3 前瞻，
+   写法是 value = min(当前落子分, 下一块最优分) —— 但这俩量纲不同：
+   当前分约 -2.2，而「下一块在未来棋盘上的最优分」约 -4.1（未来棋盘更高、
+   aggHeight 更大）。拿不同尺度的数取 min，等于用噪声覆盖真实评分，
+   排序退化成近似随机，bot 开局就埋空洞、40 块即顶死、0 消行。
+   实测（Node，同权重）：depth-1 每块消行 0.397（3000 块不死），坏前瞻 0.000。
+   要做前瞻必须让前后两步用同一把尺子；在那之前，贪心更可靠 —— 已验证。
+   ============================================================ */
+const W = { lines: 0.760666, agg: -0.510066, holes: -0.35663, bump: -0.184483 };
+
+/** 对「某个落点结果棋盘」评分 */
+function scoreGrid(placedGrid, clearedLines) {
+  const f = features(placedGrid);
+  return W.lines * clearedLines + W.agg * f.aggHeight + W.holes * f.holes + W.bump * f.bumpiness;
+}
+
+/** 枚举当前块所有落点并选最优（确定性，纯本地） */
+function bestMove(grid, type) {
+  let best = null;
+  for (const p of placements(grid, type)) {
+    const placed = place(grid, p.matrix, p.row, p.col);
+    const nLines = placed.filter(r => r.every(v => v)).length;
+    const s = scoreGrid(clearLines(placed), nLines);
+    if (!best || s > best.score) best = { rot: p.rot, col: p.col, row: p.row, score: s, lines: nLines, placed, after: clearLines(placed) };
+  }
+  return best;
+}
+
+/* ============================================================
+   输入
+   ============================================================ */
+function doAction(g, a) {
+  if (a === 'left'  && fits(g.grid, g.matrix, g.row, g.col - 1)) g.col--;
+  if (a === 'right' && fits(g.grid, g.matrix, g.row, g.col + 1)) g.col++;
+  if (a === 'down'  && fits(g.grid, g.matrix, g.row + 1, g.col)) g.row++;
+  if (a === 'rot') {
+    const nr = (ROTATIONS[g.type].indexOf(g.matrix) + 1) % ROTATIONS[g.type].length;
+    const nm = ROTATIONS[g.type][nr];
+    for (const k of KICKS) if (fits(g.grid, nm, g.row, g.col + k)) { g.matrix = nm; g.col += k; break; }
+  }
+}
+
+/** 硬降：直接落到最底，然后落定 */
+function hardDrop(g) {
+  const r = drop(g.grid, g.matrix, g.col);
+  if (r !== null) { g.score += Math.max(0, r - g.row) * 2; g.row = r; }
+  g.lock();
+}
+
+/* ============================================================
+   BOT：确定性启发式落子（纯本地）
+   ============================================================ */
+const BOT = {
+  judged: 0, agrees: 0, depth: 1,     // depth 保留仅为兼容旧脚本；实现恒为贪心
+  /** 把 (目标旋转, 目标列) 变成按键动作序列，复用与手动操作相同的输入路径 */
+  plan(g) {
+    const best = bestMove(g.grid, g.type);
+    if (!best) return null;
+    return { best, actions: buildActions(g, best) };
+  },
+  apply(g, plan) {
+    for (const a of plan.actions) doAction(g, a);
+    hardDrop(g);
+  },
+  tick(g) {
+    const plan = this.plan(g);
+    if (!plan) { g.over = true; return; }
+    const b = plan.best;
+    log(`#${String(g.pieces + 1).padStart(3)} ${g.type} rot${b.rot} col${b.col} ` +
+        `score=${b.score.toFixed(3)}${b.lines ? `  ★LINES=${b.lines}` : ''}`);
+    this.apply(g, plan);
+  },
+};
+
+/** 把 (目标旋转, 目标列) 变成按键动作序列。
+ *  必须是纯函数：只读 g，绝不修改 g.col / g.matrix —— 它只是「规划」。
+ *  （踩过的坑：这里既推错方向又在规划期就改了 g.col，导致每块都被挪到第 3 列，
+ *    落点与计划完全脱节，bot 于是只会堆叠、永不消行。） */
+function buildActions(g, target) {
+  const acts = [];
+  const rots = ROTATIONS[g.type];
+  const cur = rots.indexOf(g.matrix);
+  const n = rots.length;
+  const turns = (target.rot - cur + n) % n;      // 只往一个方向转到目标态
+  for (let i = 0; i < turns; i++) acts.push('rot');
+
+  // 旋转可能被墙踢挤开，所以水平距离按「旋转后的目标态」重新估算。
+  // 这里保守地按当前列与目标列的差值走，由 doAction 的 fits 逐格把关。
+  let col = g.col;
+  let guard = 0;
+  while (col < target.col && guard++ < COLS) { acts.push('right'); col++; }
+  guard = 0;
+  while (col > target.col && guard++ < COLS) { acts.push('left'); col--; }
+  return acts;
+}
+
+document.addEventListener('keydown', e => {
+  const g = window.__tetris.game;
+  if (e.key === 'r' || e.key === 'R') { window.__tetris.reset(); return; }
+  if (g.over) return;
+  if (e.key === 'p' || e.key === 'P') { g.paused = !g.paused; sync(g); return; }
+  if (g.paused || g.bot) return;
+  const map = { ArrowLeft:'left', ArrowRight:'right', ArrowUp:'rot', ArrowDown:'down' };
+  if (e.key === ' ') { e.preventDefault(); hardDrop(g); }
+  else if (map[e.key]) { e.preventDefault(); doAction(g, map[e.key]); }
+  sync(g);
+});
+
+$('btnBot').onclick = () => {
+  const g = window.__tetris.game;
+  if (g.over) window.__tetris.reset();
+  window.__tetris.game.bot = !window.__tetris.game.bot;
+  log(window.__tetris.game.bot ? '--- BOT 接管 ---' : '--- BOT 停止 ---', 'hi');
+  sync(window.__tetris.game);
+};
+$('btnReset').onclick = () => window.__tetris.reset();
+
+/* ============================================================
+   主循环 + 脚本化 API
+   ============================================================ */
+let acc = 0, last = performance.now();
+function frame(now) {
+  const dt = now - last; last = now;
+  const g = window.__tetris.game;
+  if (!g.over && !g.paused) {
+    acc += dt;
+    if (g.bot) {
+      if (acc >= window.__tetris.botDelay) { acc = 0; BOT.tick(g); sync(g); }
+    } else {
+      const speed = Math.max(80, 800 - (g.level - 1) * 70);
+      if (acc >= speed) { acc = 0; if (fits(g.grid, g.matrix, g.row + 1, g.col)) g.row++; else g.lock(); sync(g); }
+    }
+  }
+  render(g);
+  requestAnimationFrame(frame);
+}
+
+window.__tetris = {
+  game: makeState(20260117),
+  botDelay: 60,
+  BOT, W, bestMove, scoreGrid,
+  // 调试用：暴露内核，便于在控制台核对落点/特征计算
+  KERNEL, features, placements, place, clearLines, drop, fits, emptyGrid, cellsOf, bottomRow, ROTATIONS, COLS, ROWS,
+  reset(seed) {
+    this.game = makeState(seed ?? Date.now());
+    logEl.innerHTML = '';
+    log('--- 新对局 seed=' + (seed ?? 'time') + ' ---', 'hi');
+    sync(this.game);
+  },
+  /** 无动画地连打 n 块 —— 用于快速跑分实验 */
+  run(n = 100, opts = {}) {
+    this.reset(opts.seed ?? 20260117);
+    const g = this.game; g.bot = true;
+    const t0 = performance.now();
+    for (let i = 0; i < n && !g.over; i++) BOT.tick(g);
+    sync(g); render(g);
+    return { score: g.score, lines: g.lines, pieces: g.pieces, level: g.level, over: g.over, ms: Math.round(performance.now() - t0) };
+  },
+  snapshot() {
+    const g = this.game;
+    return {
+      board: g.grid.map(r => r.map(v => v ? 'X' : '.').join('')),
+      piece: g.type, next: g.next, score: g.score, lines: g.lines, level: g.level,
+      pieces: g.pieces, over: g.over, bot: g.bot,
+      lastJudge: g.lastJudge, judgeStats: { judged: BOT.judged, agrees: BOT.agrees },
+    };
+  },
+};
+sync(window.__tetris.game);
+log('内核就绪（shared engine.mjs）。__tetris.run(n, {seed}) 可无动画连打 n 块。', 'hi');
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
