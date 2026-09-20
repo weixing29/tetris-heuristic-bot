@@ -55,7 +55,7 @@ function startServer() {
 }
 
 /* ---------- 找浏览器 ---------- */
-function findChromium() {
+export function findChromium() {
   if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
   const cache = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
   if (existsSync(cache)) {
@@ -200,7 +200,17 @@ class CDP {
   }
 }
 
-/* ---------- 命令行 ---------- */
+/* ---------- 命令行 ----------
+   仅在被当作入口脚本执行时才跑 CLI。否则 shot.mjs 之类的模块 import 本文件时，
+   会连带把浏览器启动起来（顶层 await 会立即执行）。 */
+export function isMain() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const norm = s => resolve(s).replace(/\\/g, '/').toLowerCase();
+  return norm(entry) === norm(fileURLToPath(import.meta.url));
+}
+
+if (isMain()) {
 const argv = process.argv.slice(2);
 const cmd = argv[0] ?? 'play';
 const flag = (name, def) => {
@@ -275,3 +285,4 @@ try {
   await cdp.close();
   server.close();
 }
+}   // end if (isMain())

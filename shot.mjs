@@ -2,19 +2,21 @@
 /**
  * shot.mjs —— 启动无头浏览器 → 让 bot 连打若干块 → 截图 → 干净退出。
  *
- * 为什么不直接用 `cdp.mjs play --shot`：cdp.mjs 每次执行都是新开一个浏览器实例，
- * 所以「先 eval 跑一局、再 shot」会抓到空局；而 play 路径下截图偶发不落盘。
- * 这个脚本把三步放进同一个会话，并显式等待与关闭。
+ * 为什么不直接用 `cdp.mjs play --shot`：cdp.mjs 是「打开页面、执行一个命令、退出」
+ * 的 CLI，服务端口每次都是新的；而截图需要在同一个会话里、在对局跑完之后进行。
+ * 这个脚本把三步放进同一会话，并显式等待渲染帧与关闭。
+ *
+ * 浏览器查找复用 cdp.mjs 的实现，避免两份发现逻辑各自演化。
  *
  * 用法： node shot.mjs [输出文件] [块数] [种子]
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { mkdirSync } from 'node:fs';
+import { findChromium } from './cdp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = resolve(HERE, process.argv[2] ?? 'screenshot.png');
@@ -29,20 +31,6 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[extname(rel)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
   res.end(readFileSync(f));
 });
-
-function findChromium() {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const cache = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
-  if (existsSync(cache)) {
-    for (const d of readdirSync(cache).filter(x => x.startsWith('chromium-')).sort().reverse()) {
-      for (const rel of ['chrome-win64\\chrome.exe', 'chrome-win\\chrome.exe', 'chrome-headless-shell-win64\\chrome-headless-shell.exe']) {
-        const p = join(cache, d, rel);
-        if (existsSync(p)) return p;
-      }
-    }
-  }
-  throw new Error('找不到 chromium，请设置 CHROME_PATH');
-}
 
 const appPort = await new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
 const url = `http://127.0.0.1:${appPort}/tetris.html?t=${Date.now()}`;
