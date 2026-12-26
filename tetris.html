@@ -3,72 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tetris · 自动对局实验台</title>
+<title>BLOCK RUSH · 方块街机</title>
 <style>
-  :root { --bg:#0b0e14; --panel:#121722; --line:#1e2636; --fg:#d7e0f0; --dim:#7b8aa5; --accent:#5ee7a0; }
-  * { box-sizing: border-box; }
-  body {
-    margin:0; background:var(--bg); color:var(--fg);
-    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-    display:flex; gap:20px; padding:20px; align-items:flex-start; justify-content:center;
-  }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
-  canvas { display:block; background:#080b11; border-radius:4px; }
-  h2 { margin:0 0 8px; font-size:12px; letter-spacing:2px; color:var(--dim); font-weight:600; }
-  .row { display:flex; justify-content:space-between; padding:3px 0; font-size:13px; }
-  .row span { color:var(--dim); }
-  .row b { color:var(--fg); }
-  .side { width:280px; display:flex; flex-direction:column; gap:14px; }
-  button {
-    background:#1b2231; color:var(--fg); border:1px solid var(--line); border-radius:6px;
-    padding:8px 12px; font-family:inherit; font-size:12px; cursor:pointer;
-  }
-  button:hover { border-color:var(--accent); }
-  button.on { background:var(--accent); color:#06121a; border-color:var(--accent); font-weight:700; }
-  .ctl { display:flex; gap:8px; }
-  .hint { font-size:11px; color:var(--dim); line-height:1.7; margin-top:8px; }
-  #log { height:220px; overflow:auto; font-size:11px; line-height:1.6; white-space:pre-wrap; color:#9fb0c8; }
-  #log .hi { color:var(--accent); }
-  #log .warn { color:#f5a13c; }
-</style>
-</head>
-<body>
-
-<div class="panel"><canvas id="board" width="300" height="600"></canvas></div>
-
-<div class="side">
-  <div class="panel">
-    <h2>NEXT</h2>
-    <canvas id="next" width="120" height="120"></canvas>
-  </div>
-
-  <div class="panel">
-    <h2>STATS</h2>
-    <div class="row"><span>Score</span><b id="score">0</b></div>
-    <div class="row"><span>Lines</span><b id="lines">0</b></div>
-    <div class="row"><span>Level</span><b id="level">1</b></div>
-    <div class="row"><span>Pieces</span><b id="pieces">0</b></div>
-    <div class="row"><span>Lines/piece</span><b id="lpp">0.000</b></div>
-    <div class="row"><span>Status</span><b id="status">ready</b></div>
-  </div>
-
-  <div class="panel">
-    <h2>CONTROLS</h2>
-    <div class="ctl">
-      <button id="btnBot">BOT: OFF</button>
-      <button id="btnReset">RESET</button>
-    </div>
-    <p class="hint">
-      ← → 移动 · ↑ 旋转 · ↓ 软降 · Space 硬降 · P 暂停 · R 重开<br>
-      BOT 开启后由启发式接管落子（纯本地，不联网）。
-    </p>
-  </div>
-
-  <div class="panel">
-    <h2>DECISION LOG</h2>
-    <div id="log"></div>
-  </div>
-</div>
+*{box-sizing:border-box}body{margin:0;background:#0c0924;color:#fff;font:14px "Microsoft YaHei",sans-serif;min-height:100svh;display:grid;place-content:center;padding:16px 0;--mint:#50ffe2;--pink:#ff68bc;--muted:#c0b8e5}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;image-rendering:pixelated}
+main{display:grid;grid-template-columns:210px clamp(260px,44vh,350px) 210px;gap:24px;align-items:center}
+aside{display:grid;gap:16px;min-width:0}
+section,article{background:linear-gradient(145deg,#21194bf7,#100e2afc);border:1px solid #645296;border-radius:15px;padding:19px;box-shadow:0 6px 0 #09061cd9, inset 0 2px #ffffff10,0 12px 36px #08031c55}
+article{padding:9px;border:2px solid transparent;background:linear-gradient(#20183e,#16102d) padding-box,linear-gradient(145deg,#5affeb,#8360ff 47%,#ff66be) border-box;box-shadow:0 0 34px #785cff50,0 7px #100a21;position:relative}
+canvas{display:block;max-width:100%}#board{width:100%;background:linear-gradient(#100e29,#09081b);border-radius:7px}
+#logo{width:100%;image-rendering:pixelated;margin-bottom:6px}
+h2{font:bold 12px Consolas,monospace;letter-spacing:2px;color:var(--mint);margin:0 0 12px;display:flex;align-items:center;gap:8px}h2:before{content:'';width:5px;height:12px;background:currentColor;box-shadow:0 0 9px currentColor;transform:skew(-15deg)}
+#score{display:block;font:bold 34px Consolas,monospace;text-shadow:0 0 18px #9c94ff70}
+.row{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;margin-top:13px}
+b{color:white;font: bold 18px Consolas,monospace}
+.track{height:7px;background:#090721;margin:9px 0 18px;border-radius:4px;overflow:hidden}
+#bar{height:100%;background:linear-gradient(90deg,#9167ff,#ff65bd);transition:width .2s}
+#next{margin:auto;background:radial-gradient(#49397666,transparent 70%);height:92px}
+button,kbd{font:inherit;color:white;background:#34295a;border:1px solid #645487;border-radius:8px;box-shadow:0 3px #0a071e}
+button{cursor:pointer;font-weight:bold;padding:10px 0;touch-action:manipulation}
+button:hover{filter:brightness(1.25)}button:active{transform:translateY(2px)}button:disabled{opacity:.45}
+#btnBot,#start{width:100%;background:linear-gradient(115deg,#60ffdf,#48d6ff);color:#101530;border-color:#97ffef;box-shadow:0 3px #17759c,0 0 17px #40eaff25}
+#btnBot.on{background:#ff73ba;border-color:#ffabd9;box-shadow:0 3px #a72a68}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
+kbd{display:inline-block;font:bold 13px Consolas,monospace;text-align:center;padding:4px 6px;min-width:26px;border-radius:5px}
+#status{text-align:center;color:var(--mint);font-size:13px;margin-bottom:14px}#status:before{content:'●';margin-right:7px;text-shadow:0 0 9px}
+#cover{position:absolute;left:15%;right:15%;top:40%;text-align:center}
+#cover strong{display:block;letter-spacing:3px;font:bold 24px Consolas,monospace;margin-bottom:15px;text-shadow:0 2px 0 #8953ef}
+#start{font-size:16px;padding:13px}
+details{color:var(--muted);font-size:12px}summary{cursor:pointer}#log{height:115px;overflow:auto;font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere;margin-top:10px}
+details[open]{position:relative}#touch{display:none}
+@media(max-width:810px){
+body{padding:10px 0}main{width:min(96vw,490px);grid-template-columns:minmax(0,1fr) 31%;gap:10px;align-items:start}
+article{grid-area:1/1/3/2;padding:5px;align-self:center}aside{gap:10px}aside:first-child{grid-area:1/2;align-self:end}aside:last-of-type{grid-area:2/2}
+section{padding:10px;border-radius:10px}.keys,details,.extra{display:none}#score{font-size:clamp(16px,5vw,24px)}h2{font-size:10px;margin-bottom:5px}.row{font-size:11px;margin-top:6px}b{font-size:15px}.track{margin:5px 0}
+#next{height:60px}#status{font-size:11px;margin-bottom:8px}.pair{gap:5px;margin-top:8px}button{font-size:12px;padding:9px 0}
+#touch{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:7px}#touch button{font-size:20px;padding:13px 0}#cover strong{font-size:18px}
+}
+@media(max-width:360px){
+  section{padding:7px}#btnBot{font-size:10px}.pair button{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){#bar{transition:none}}
+</style></head><body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+<aside>
+<canvas id="logo" width="80" height="31" aria-label="Block Rush"></canvas>
+<section><h2>SCORE</h2><b id="score"></b>
+<div class="row">等级 <b id="level"></b></div><div class="track"><div id="bar"></div></div>
+<div class="row">消行 <b id="lines"></b></div><div class="row">方块 <b id="pieces"></b></div><div class="row extra">平均消行 <b id="lpp"></b></div></section>
+<section class="keys"><h2 style="color:var(--pink)">CONTROLS</h2>
+<div class="row">移动 <span><kbd>←</kbd> <kbd>→</kbd></span></div>
+<div class="row">旋转 <kbd>↑</kbd></div><div class="row">软降 <kbd>↓</kbd></div><div class="row">硬降 <kbd>Space</kbd></div>
+<div class="row">暂停 / 重开 <span><kbd>P</kbd> <kbd>R</kbd></span></div></section>
+</aside>
+<article><canvas id="board" width="300" height="600" aria-label="游戏棋盘"></canvas>
+<div id="cover"><strong>READY?</strong><button id="start">▶　开始游戏</button></div></article>
+<aside>
+<section><h2>NEXT</h2><canvas id="next" width="120" height="100"></canvas></section>
+<section><div id="status"></div><button id="btnBot"></button><div class="pair"><button id="pause">暂停</button><button id="btnReset">重开</button></div></section>
+<section class="extra"><details><summary>AI 决策记录</summary><div id="log"></div></details></section>
+</aside>
+<div id="touch"><button data-key="ArrowLeft">←</button><button data-key="ArrowUp">↻</button><button data-key="ArrowRight">→</button><button data-key="ArrowDown">↓</button><button data-key=" ">⤓</button></div>
+</main>
 
 <script>
 /* ==== KERNEL:START */
@@ -334,7 +331,7 @@ function makeState(seed = 1) {
   };
 
   const g = {
-    grid: emptyGrid(), type: null, matrix: null, row: 0, col: 0,
+    grid: emptyGrid(), colors: emptyGrid(), type: null, matrix: null, row: 0, col: 0,
     next: nextType(), third: nextType(),
     score: 0, lines: 0, pieces: 0, level: 1,
     over: false, paused: false, bot: false, lastJudge: null,
@@ -356,6 +353,14 @@ function makeState(seed = 1) {
     const landed = g.row;
     const placed = place(this.grid, this.matrix, landed, this.col);
     const { after, nLines: full } = resolveLines(placed);
+    for (const [dr,dc] of cellsOf(this.matrix).cells) {
+      if (landed+dr>=0) this.colors[landed+dr][this.col+dc]=COLORS[this.type];
+    }
+    if (full) {
+      this.colors=this.colors.filter((_,r)=>!placed[r].every(Boolean));
+      while(this.colors.length<ROWS) this.colors.unshift(Array(COLS).fill(false));
+      this.flash=performance.now();
+    }
     this.grid = after;
     if (full) {
       this.lines += full; this.score += [0, 100, 300, 500, 800][full] * this.level;
@@ -377,31 +382,104 @@ const cv = document.getElementById('board'), ctx = cv.getContext('2d');
 const nv = document.getElementById('next'), nctx = nv.getContext('2d');
 const $ = id => document.getElementById(id);
 const logEl = $('log');
+logEl.parentElement.ontoggle=()=>{logEl.scrollTop=logEl.scrollHeight};
 
-function drawCell(c, x, y, size, color, ghost) {
-  c.fillStyle = ghost ? 'rgba(255,255,255,0.06)' : color;
-  c.fillRect(x + 1, y + 1, size - 2, size - 2);
-  if (!ghost) {
-    c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 1;
-    c.strokeRect(x + 1.5, y + 1.5, size - 3, size - 3);
+function drawSky(){
+  const sky=$('sky'), c=sky.getContext('2d');
+  const w=sky.width=Math.round(360*innerWidth/innerHeight), h=sky.height=360;
+  let seed=23;
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+  function gradient(y,end,...colors){
+    const grad=c.createLinearGradient(0,y,0,end);
+    colors.forEach((v,i)=>grad.addColorStop(i/(colors.length-1),v));
+    return grad;
   }
+  c.fillStyle=gradient(0,260,'#070720','#1a1246','#46217c','#a53b91','#ff766e');
+  c.fillRect(0,0,w,h);
+  for(let i=0;i<w*.52;i++){
+    const x=Math.floor(rand()*w),y=Math.floor(rand()*179);
+    c.fillStyle=['#8879ce','#f9bcf3','#9adcff'][i%3];
+    c.fillRect(x,y,1,1);
+    if(i%19===0){c.fillRect(x-1,y,3,1);c.fillRect(x,y-1,1,3)}
+  }
+  const x=Math.floor(w*.105);
+  const glow=c.createRadialGradient(x,182,10,x,182,99);
+  glow.addColorStop(0,'#ff764eb0');glow.addColorStop(1,'#fa438800');
+  c.fillStyle=glow;c.fillRect(0,82,w,200);
+  c.fillStyle=gradient(141,220,'#ffe495','#ff876d','#ff4099');
+  for(let i=-40;i<=40;i++){
+    if(i>0 && i%7<1+i/16)continue;
+    const r=Math.round(Math.sqrt(1600-i*i));c.fillRect(x-r,181+i,r*2,1);
+  }
+  for(let i=0;i<48;i++){
+    c.fillStyle='#ff9bc028';c.fillRect(Math.floor(rand()*w),125+Math.floor(rand()*85),10+Math.floor(rand()*50),1);
+  }
+  for(let layer=0;layer<3;layer++){
+    const ink=['#552671','#301958','#130f33'][layer];
+    for(let a=0;a<w;){
+      const width=6+Math.floor(rand()*12),y=202+layer*17-Math.floor(rand()*45);
+      c.fillStyle=ink;c.fillRect(a,y,width,295-y);
+      if(rand()<.4){c.fillRect(a+2,y-5,width-4,5);c.fillRect(a+4,y-14,1,14)}
+      for(let j=y+3;j<270;j+=4)for(let k=a+2;k<a+width-2;k+=4){
+        if(rand()<.3){c.fillStyle=rand()<.5?'#ff68b581':'#8e80ff85';c.fillRect(k,j,2,1)}
+      }
+      a+=width+1;
+    }
+  }
+  c.fillStyle=gradient(270,360,'#311452','#090720');c.fillRect(0,270,w,90);
+  c.strokeStyle='#9748d066';c.lineWidth=.6;c.beginPath();
+  for(let i=-w;i<w;i+=25){c.moveTo(w/2+i*.35,270);c.lineTo(w/2+i,360)}
+  for(let y=0;y<90;y=y*1.45+3){c.moveTo(0,270+y);c.lineTo(w,270+y)}
+  c.stroke();
+}
+drawSky();window.addEventListener('resize',drawSky);
+function drawLogo(){
+  const c=$('logo').getContext('2d');
+  const glyph={B:[30,17,30,17,30],L:[16,16,16,16,31],O:[14,17,17,17,14],C:[15,16,16,16,15],K:[17,18,28,18,17],R:[30,17,30,18,17],U:[17,17,17,17,14],S:[15,16,14,1,30],H:[17,17,31,17,17]};
+  ['BLOCK','RUSH'].forEach((word,l)=>{
+    for(const offset of [3,1,0]) [...word].forEach((ch,i)=>glyph[ch].forEach((bits,y)=>{
+      c.fillStyle=offset===3?'#080627':offset?'#603ab5':l?['#ffbcb1','#ff8baf','#ff67af','#ff519e','#ed398e'][y]:['#fff','#ddffff','#9cfff9','#5fffea','#31dfef'][y];
+      for(let j=0;j<5;j++)if(bits&(16>>j))c.fillRect(6+l*6+i*14+j*2+4-y,l*15+y*2+offset,3,3);
+    }));
+  });
+}
+drawLogo();
+function drawCell(c,x,y,size,color,ghost){
+  c.save();c.translate(x+1,y+1);
+  const s=size-2;
+  c.beginPath();c.roundRect(.5,.5,s-1,s-1,4);
+  if(ghost){
+    c.fillStyle=color+'23';c.fill();c.strokeStyle=color+'bc';c.stroke();
+  }else{
+    c.fillStyle=color;c.fill();c.clip();
+    c.fillStyle='#14083355';c.fillRect(0,s-5,s,5);
+    c.fillStyle='#ffffff78';c.fillRect(0,0,s,3);
+    c.fillStyle='#ffffff30';c.fillRect(0,3,3,s-8);
+    c.fillStyle='#ffffff8a';c.fillRect(4,5,4,2);
+  }
+  c.restore();
 }
 
 function render(g) {
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.strokeStyle = '#141b28'; ctx.lineWidth = 1;
+  ctx.strokeStyle = '#211d3d'; ctx.lineWidth = 1;
   for (let c = 1; c < COLS; c++) { ctx.beginPath(); ctx.moveTo(c * CELL, 0); ctx.lineTo(c * CELL, ROWS * CELL); ctx.stroke(); }
   for (let r = 1; r < ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * CELL); ctx.lineTo(COLS * CELL, r * CELL); ctx.stroke(); }
 
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++)
-      if (g.grid[r][c]) drawCell(ctx, c * CELL, r * CELL, CELL, BLOCK);
+      if (g.grid[r][c]) drawCell(ctx, c * CELL, r * CELL, CELL, g.colors[r][c] || BLOCK);
 
-  if (g.type && !g.over) {
+  if (g.ready) {
+    // 封面示例不写入游戏棋盘。
+    ['....T.....','...TTT....','..........','..........','..........','..........','..........','..........','..........','..........','..........','..........','..........','..........','J.........','J.......OO','JJ..SS..OO','OO.SS..TLL','OOIIII.TTL','ZZ.JJJ.T.L'].forEach((line,r)=>{
+      [...line].forEach((t,x)=>{if(COLORS[t])drawCell(ctx,x*CELL,r*CELL,CELL,COLORS[t])});
+    });
+  } else if (g.type && !g.over) {
     const { cells } = cellsOf(g.matrix);
     const gr = drop(g.grid, g.matrix, g.col);      // 幽灵落点
     if (gr !== null)
-      for (const [dr, dc] of cells) if (gr + dr >= 0) drawCell(ctx, (g.col + dc) * CELL, (gr + dr) * CELL, CELL, null, true);
+      for (const [dr, dc] of cells) if (gr + dr >= 0) drawCell(ctx, (g.col + dc) * CELL, (gr + dr) * CELL, CELL, COLORS[g.type], true);
     for (const [dr, dc] of cells) if (g.row + dr >= 0) drawCell(ctx, (g.col + dc) * CELL, (g.row + dr) * CELL, CELL, COLORS[g.type]);
   }
 
@@ -415,6 +493,11 @@ function render(g) {
     ctx.fillText('PAUSED', cv.width / 2, cv.height / 2);
   }
 
+  const flash=1-(performance.now()-g.flash)/180;
+  if(flash>0 && !g.paused && !g.over){
+    ctx.fillStyle='rgba(115,255,236,'+flash*.85+')';
+    ctx.fillRect(0,cv.height-3,cv.width,3);
+  }
   nctx.clearRect(0, 0, nv.width, nv.height);
   const nm = ROTATIONS[g.next][0], { minC, maxC, maxR } = cellsOf(nm), S = 24;
   const ox = (nv.width - (maxC - minC + 1) * S) / 2 - minC * S;
@@ -428,20 +511,25 @@ function log(msg, cls) {
   line.textContent = msg;
   logEl.appendChild(line);
   while (logEl.childNodes.length > 400) logEl.removeChild(logEl.firstChild);
-  logEl.scrollTop = logEl.scrollHeight;
+  if (logEl.parentElement.open) logEl.scrollTop = logEl.scrollHeight;
 }
 
 function sync(g) {
-  $('score').textContent = g.score;
+
   $('lines').textContent = g.lines;
   $('level').textContent = g.level;
   $('pieces').textContent = g.pieces;
   $('lpp').textContent = (g.lines / Math.max(1, g.pieces)).toFixed(3);
-  $('status').textContent = g.over ? 'game over' : g.paused ? 'paused' : g.bot ? 'bot playing' : 'ready';
-  $('btnBot').textContent = 'BOT: ' + (g.bot ? 'ON' : 'OFF');
-  $('btnBot').className = g.bot ? 'on' : '';
+  $('score').textContent=String(g.score).padStart(6,'0');
+  $('bar').style.width=(g.lines%10)*10+'%';
+  $('status').textContent=g.over?'游戏结束':g.ready?'准备就绪':g.paused?'已暂停':g.bot?'AI 对局中':'手动对局';
+  $('btnBot').textContent=g.bot?'停止 AI':'✦　AI 自动对局';
+  $('btnBot').className=g.bot?'on':'';
+  $('pause').disabled=!!(g.ready||g.over);
+  $('pause').textContent=g.paused?'继续':'暂停';
+  $('cover').hidden=!g.ready;
+  for(const b of document.querySelectorAll('#touch button')) b.disabled=g.bot||g.paused||g.over;
 }
-
 /* ============================================================
    启发式评分
    ------------------------------------------------------------
@@ -546,6 +634,12 @@ document.addEventListener('keydown', e => {
   const g = window.__tetris.game;
   if (e.key === 'r' || e.key === 'R') { window.__tetris.reset(); return; }
   if (g.over) return;
+  if (e.key===' ' && e.target.tagName==='BUTTON' && e.target.matches(':focus-visible')) return;
+  if (g.ready && ['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Enter'].includes(e.key)) {
+    g.ready=false; acc=0; sync(g);
+    if ([' ','Enter'].includes(e.key)) {e.preventDefault();return;}
+  }
+  if (g.ready) return;
   if (e.key === 'p' || e.key === 'P') { g.paused = !g.paused; sync(g); return; }
   if (g.paused || g.bot) return;
   const map = { ArrowLeft:'left', ArrowRight:'right', ArrowUp:'rot', ArrowDown:'down' };
@@ -557,10 +651,18 @@ document.addEventListener('keydown', e => {
 $('btnBot').onclick = () => {
   const g = window.__tetris.game;
   if (g.over) window.__tetris.reset();
+  window.__tetris.game.ready=false;
+  window.__tetris.game.paused=false;
   window.__tetris.game.bot = !window.__tetris.game.bot;
   log(window.__tetris.game.bot ? '--- BOT 接管 ---' : '--- BOT 停止 ---', 'hi');
   sync(window.__tetris.game);
 };
+$('start').onclick=()=>{const g=window.__tetris.game; g.ready=false; acc=0; sync(g)};
+$('pause').onclick=()=>{const g=window.__tetris.game;g.paused=!g.paused;sync(g)};
+for(const b of document.querySelectorAll('#touch button')){
+  b.onclick=()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:b.dataset.key}));
+}
+for(const b of document.querySelectorAll('button')) b.addEventListener('click',()=>b.blur());
 $('btnReset').onclick = () => window.__tetris.reset();
 
 /* ============================================================
@@ -570,7 +672,7 @@ let acc = 0, last = performance.now();
 function frame(now) {
   const dt = now - last; last = now;
   const g = window.__tetris.game;
-  if (!g.over && !g.paused) {
+  if (!g.ready && !g.over && !g.paused) {
     acc += dt;
     if (g.bot) {
       if (acc >= window.__tetris.botDelay) { acc = 0; BOT.tick(g); sync(g); }
@@ -590,6 +692,7 @@ window.__tetris = {
   // 调试用：暴露内核，便于在控制台核对落点/特征计算
   KERNEL, features, placements, place, clearLines, drop, fits, emptyGrid, cellsOf, bottomRow, ROTATIONS, COLS, ROWS,
   reset(seed) {
+    acc=0;
     this.game = makeState(seed ?? Date.now());
     logEl.innerHTML = '';
     log('--- 新对局 seed=' + (seed ?? 'time') + ' ---', 'hi');
@@ -614,6 +717,7 @@ window.__tetris = {
     };
   },
 };
+window.__tetris.game.ready=true;
 sync(window.__tetris.game);
 log('内核就绪（shared engine.mjs）。__tetris.run(n, {seed}) 可无动画连打 n 块。', 'hi');
 requestAnimationFrame(frame);
