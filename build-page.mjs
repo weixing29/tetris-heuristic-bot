@@ -36,7 +36,7 @@ function kernelSource() {
     '/* 暴露给页面脚本（经典 script 作用域，不能靠 ESM export）。',
     '   只挂载 engine.mjs 真正导出的符号，避免引用未导出名导致构建后运行时报错。 */',
     'var KERNEL = { COLS, ROWS, TYPES, ROTATIONS, cellsOf, bottomRow, emptyGrid,',
-    '  cloneGrid, fits, drop, place, clearLines, features, placements, makeGame };',
+    '  cloneGrid, fits, drop, place, clearLines, resolveLines, features, placements, makeGame };',
   ].join('\n');
 }
 

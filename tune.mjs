@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import * as K from './engine.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const { ROWS, COLS, features, placements, place, clearLines } = K;
+const { ROWS, COLS, features, placements, place, resolveLines } = K;
 
 /** 评分：经典 Dellacherie 特征 + 可选扩展特征 */
 function score(f, lines, w) {
@@ -32,9 +32,9 @@ function evalPlacements(grid, type, w) {
   const out = [];
   for (const p of placements(grid, type)) {
     const placed = place(grid, p.matrix, p.row, p.col);
-    const nLines = placed.filter(r => r.every(v => v)).length;
-    const f = features(clearLines(placed));
-    out.push({ ...p, nLines, f, sc: score(f, nLines, w) });
+    const { after, nLines } = resolveLines(placed);
+    const f = features(after);
+    out.push({ ...p, after, nLines, f, sc: score(f, nLines, w) });
   }
   return out;
 }
@@ -47,7 +47,7 @@ function bestMove(grid, type, nextType, w, depth = 2) {
   for (const c of cands) {
     let v = c.sc;
     if (depth >= 2 && nextType) {
-      const after = clearLines(place(grid, c.matrix, c.row, c.col));
+      const after = c.after;
       const nxt = evalPlacements(after, nextType, w);
       if (nxt.length) v = Math.min(v, Math.max(...nxt.map(x => x.sc)));
     }

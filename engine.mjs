@@ -93,9 +93,15 @@ export function place(grid, matrix, row, col) {
 
 /** 消行（返回新棋盘）；不改动入参 */
 export function clearLines(grid) {
+  return resolveLines(grid).after;
+}
+
+/** 一次扫描同时返回消行数和消行后的棋盘。 */
+export function resolveLines(grid) {
   const kept = grid.filter(row => row.some(v => !v));
   const n = ROWS - kept.length;
-  return [...Array.from({ length: n }, () => new Array(COLS).fill(false)), ...kept];
+  while (kept.length < ROWS) kept.unshift(new Array(COLS).fill(false));
+  return { after: kept, nLines: n };
 }
 
 /** 列高、空洞、起伏、行变换 —— 全部按「row 0 在最上」的语义从底往上算 */
@@ -137,15 +143,24 @@ export function features(grid) {
 /** 枚举某形状在棋盘上的所有合法落点 */
 export function placements(grid, type) {
   const out = [];
+  // 每列的第一个障碍，空列以地板为界。所有旋转态共享这次扫描。
+  const tops = new Array(COLS);
+  for (let c = 0; c < COLS; c++) {
+    let r = 0;
+    while (r < ROWS && !grid[r][c]) r++;
+    tops[c] = r;
+  }
   ROTATIONS[type].forEach((m, rot) => {
-    const { minC, maxC } = cellsOf(m);
+    const { minC, maxC, maxR, cells } = cellsOf(m);
     // 列下界必须是 -minC 而不是写死 0：旋转后的矩阵常带前导空格列
     // （例如 J 的某个旋转态 minC=1）。若从 0 开始枚举，会漏掉靠左的落点。
     // 上界保证 col+maxC <= COLS-1，否则 place() 会写到负下标 —— JS 里那等于
     // 给数组挂个属性，方块会凭空丢格且不报错（踩过）。
     for (let col = -minC; col <= COLS - 1 - maxC; col++) {
-      const row = drop(grid, m, col);
-      if (row === null) continue;
+      // 最先碰到障碍的实心格决定落点。保留出生时部分格在顶边外的语义。
+      let row = ROWS;
+      for (const [dr, dc] of cells) row = Math.min(row, tops[col + dc] - dr - 1);
+      if (row < -maxR) continue;
       out.push({ rot, col, row, matrix: m });
     }
   });
@@ -185,8 +200,8 @@ export function makeGame(seed = 1, autoSpawn = true) {
       const row = drop(this.grid, m, col);
       if (row === null) { this.over = true; return { lines: 0 }; }
       const placed = place(this.grid, m, row, col);
-      const full = placed.filter(r => r.every(v => v)).length;
-      this.grid = clearLines(placed);
+      const { after, nLines: full } = resolveLines(placed);
+      this.grid = after;
       if (full) {
         this.lines += full;
         this.score += [0, 100, 300, 500, 800][full] * this.level;

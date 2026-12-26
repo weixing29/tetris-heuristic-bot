@@ -167,9 +167,15 @@ function place(grid, matrix, row, col) {
 
 /** 消行（返回新棋盘）；不改动入参 */
 function clearLines(grid) {
+  return resolveLines(grid).after;
+}
+
+/** 一次扫描同时返回消行数和消行后的棋盘。 */
+function resolveLines(grid) {
   const kept = grid.filter(row => row.some(v => !v));
   const n = ROWS - kept.length;
-  return [...Array.from({ length: n }, () => new Array(COLS).fill(false)), ...kept];
+  while (kept.length < ROWS) kept.unshift(new Array(COLS).fill(false));
+  return { after: kept, nLines: n };
 }
 
 /** 列高、空洞、起伏、行变换 —— 全部按「row 0 在最上」的语义从底往上算 */
@@ -211,15 +217,24 @@ function features(grid) {
 /** 枚举某形状在棋盘上的所有合法落点 */
 function placements(grid, type) {
   const out = [];
+  // 每列的第一个障碍，空列以地板为界。所有旋转态共享这次扫描。
+  const tops = new Array(COLS);
+  for (let c = 0; c < COLS; c++) {
+    let r = 0;
+    while (r < ROWS && !grid[r][c]) r++;
+    tops[c] = r;
+  }
   ROTATIONS[type].forEach((m, rot) => {
-    const { minC, maxC } = cellsOf(m);
+    const { minC, maxC, maxR, cells } = cellsOf(m);
     // 列下界必须是 -minC 而不是写死 0：旋转后的矩阵常带前导空格列
     // （例如 J 的某个旋转态 minC=1）。若从 0 开始枚举，会漏掉靠左的落点。
     // 上界保证 col+maxC <= COLS-1，否则 place() 会写到负下标 —— JS 里那等于
     // 给数组挂个属性，方块会凭空丢格且不报错（踩过）。
     for (let col = -minC; col <= COLS - 1 - maxC; col++) {
-      const row = drop(grid, m, col);
-      if (row === null) continue;
+      // 最先碰到障碍的实心格决定落点。保留出生时部分格在顶边外的语义。
+      let row = ROWS;
+      for (const [dr, dc] of cells) row = Math.min(row, tops[col + dc] - dr - 1);
+      if (row < -maxR) continue;
       out.push({ rot, col, row, matrix: m });
     }
   });
@@ -259,8 +274,8 @@ function makeGame(seed = 1, autoSpawn = true) {
       const row = drop(this.grid, m, col);
       if (row === null) { this.over = true; return { lines: 0 }; }
       const placed = place(this.grid, m, row, col);
-      const full = placed.filter(r => r.every(v => v)).length;
-      this.grid = clearLines(placed);
+      const { after, nLines: full } = resolveLines(placed);
+      this.grid = after;
       if (full) {
         this.lines += full;
         this.score += [0, 100, 300, 500, 800][full] * this.level;
@@ -280,7 +295,7 @@ function makeGame(seed = 1, autoSpawn = true) {
 /* 暴露给页面脚本（经典 script 作用域，不能靠 ESM export）。
    只挂载 engine.mjs 真正导出的符号，避免引用未导出名导致构建后运行时报错。 */
 var KERNEL = { COLS, ROWS, TYPES, ROTATIONS, cellsOf, bottomRow, emptyGrid,
-  cloneGrid, fits, drop, place, clearLines, features, placements, makeGame };
+  cloneGrid, fits, drop, place, clearLines, resolveLines, features, placements, makeGame };
 /* ==== KERNEL:END ==== */
 </script>
 
@@ -295,7 +310,7 @@ var KERNEL = { COLS, ROWS, TYPES, ROTATIONS, cellsOf, bottomRow, emptyGrid,
    棋盘表示：KERNEL 用 grid[row][col] 布尔值，row 0 = 最顶行。
    ============================================================ */
 const { COLS, ROWS, ROTATIONS, TYPES, cellsOf, bottomRow, emptyGrid, fits, drop, place,
-        clearLines, features, placements, makeGame } = KERNEL;
+        clearLines, resolveLines, features, placements, makeGame } = KERNEL;
 
 /** 每种方块的颜色（纯表现，内核不关心） */
 const COLORS = { I:'#4dd4e8', J:'#5b7cfa', L:'#f5a13c', O:'#f5d93c', S:'#5ee7a0', T:'#c56ef2', Z:'#f2596b' };
@@ -340,8 +355,8 @@ function makeState(seed = 1) {
   g.lock = function () {
     const landed = g.row;
     const placed = place(this.grid, this.matrix, landed, this.col);
-    const full = placed.filter(r => r.every(v => v)).length;
-    this.grid = clearLines(placed);
+    const { after, nLines: full } = resolveLines(placed);
+    this.grid = after;
     if (full) {
       this.lines += full; this.score += [0, 100, 300, 500, 800][full] * this.level;
       this.level = 1 + Math.floor(this.lines / 10);
@@ -452,9 +467,9 @@ function bestMove(grid, type) {
   let best = null;
   for (const p of placements(grid, type)) {
     const placed = place(grid, p.matrix, p.row, p.col);
-    const nLines = placed.filter(r => r.every(v => v)).length;
-    const s = scoreGrid(clearLines(placed), nLines);
-    if (!best || s > best.score) best = { rot: p.rot, col: p.col, row: p.row, score: s, lines: nLines, placed, after: clearLines(placed) };
+    const { after, nLines } = resolveLines(placed);
+    const s = scoreGrid(after, nLines);
+    if (!best || s > best.score) best = { rot: p.rot, col: p.col, row: p.row, score: s, lines: nLines, placed, after };
   }
   return best;
 }

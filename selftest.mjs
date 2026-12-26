@@ -12,7 +12,7 @@
  */
 import * as K from './engine.mjs';
 const { COLS, ROWS, TYPES, ROTATIONS, emptyGrid, cellsOf, bottomRow,
-        fits, drop, place, clearLines, features, placements, makeGame } = K;
+        fits, drop, place, clearLines, resolveLines, features, placements, makeGame } = K;
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -214,12 +214,34 @@ console.log('\n=== 8. 出生与出局 ===');
 console.log('\n=== 9. 行为测试：基线权重下的对局表现 ===');
 const W = { lines: 0.760666, agg: -0.510066, holes: -0.35663, bump: -0.184483 };
 
+// 用逐行下落作为独立参照，核对高堆、空洞、顶边碰撞及候选顺序。
+{
+  let seed = 42;
+  const random = () => (seed = (1664525 * seed + 1013904223) >>> 0) / 2 ** 32;
+  for (const type of TYPES) {
+    let match = true;
+    for (let i = 0; i < 100; i++) {
+      const grid = emptyGrid().map((row, r) => row.map(() => r >= i % (ROWS + 1) && random() < 0.45));
+      const expected = [];
+      ROTATIONS[type].forEach((matrix, rot) => {
+        for (let col = 1 - matrix.length; col < COLS; col++) {
+          const row = drop(grid, matrix, col);
+          if (row !== null) expected.push([rot, col, row]);
+        }
+      });
+      const actual = placements(grid, type).map(p => [p.rot, p.col, p.row]);
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) { match = false; break; }
+    }
+    ok(type + ' 快速落点与逐行下落一致', match);
+  }
+}
+
 function bestMove(grid, type) {
   let best = null;
   for (const p of placements(grid, type)) {
     const placed = place(grid, p.matrix, p.row, p.col);
-    const nLines = placed.filter(r => r.every(v => v)).length;
-    const f = features(clearLines(placed));
+    const { after, nLines } = resolveLines(placed);
+    const f = features(after);
     const sc = W.lines * nLines + W.agg * f.aggHeight + W.holes * f.holes + W.bump * f.bumpiness;
     if (!best || sc > best.sc) best = { ...p, sc };
   }
