@@ -1,0 +1,37 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check version and JavaScript gameplay
+        shell: pwsh
+        run: |
+          $version=(Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw "Unexpected release tag" }
+          node selftest.mjs
+      - name: Verify Zig and build Windows x86
+        shell: pwsh
+        run: |
+          $zip="$env:RUNNER_TEMP/zig.zip"
+          Invoke-WebRequest https://ziglang.org/download/0.13.0/zig-windows-x86_64-0.13.0.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'd859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158') { throw "Unexpected Zig digest" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          ./native/build.ps1 -Zig "$env:RUNNER_TEMP/zig-windows-x86_64-0.13.0/zig.exe"
+          if ((Get-Item native/build/BlockRush.exe).VersionInfo.ProductName -cne 'Block Rush') { throw "Product mismatch" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: BlockRush-Windows-x86-unsigned
+          path: native/build/BlockRush.exe
+          if-no-files-found: error
+          retention-days: 14

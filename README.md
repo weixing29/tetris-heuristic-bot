@@ -1,6 +1,6 @@
 # Block Rush · 方块街机
 
-[下载 Windows 单文件版](https://github.com/weixing29/tetris-heuristic-bot/releases/latest/download/BlockRush.exe) · [版本记录](CHANGELOG.md) · [桌面版构建说明](native/README.md)
+[下载 Windows 单文件版](https://github.com/weixing29/tetris-heuristic-bot/releases/latest/download/BlockRush.exe) · [版本记录](CHANGELOG.md) · [Code signing policy](CODE_SIGNING.md) · [桌面版构建说明](native/README.md)
 
 ![Windows 桌面版](native/desktop.png)
 
