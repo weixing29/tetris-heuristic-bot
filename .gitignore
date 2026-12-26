@@ -15,3 +15,8 @@ Thumbs.db
 
 # 日志
 *.log
+
+*.pfx
+*.p12
+*.key
+*.pem

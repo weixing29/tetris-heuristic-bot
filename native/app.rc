@@ -1,9 +1,10 @@
+#include "build/version.h"
 1 ICON "app.ico"
 2 RCDATA "sky.bgra"
-1 24 "app.manifest"
+1 24 "build/app.manifest"
 1 VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION APP_NUM
+ PRODUCTVERSION APP_NUM
  FILEOS 0x40004
  FILETYPE 1
  BEGIN
@@ -13,7 +14,8 @@
  BEGIN
  VALUE "FileDescription", "Block Rush - Windows Desktop"
  VALUE "ProductName", "Block Rush"
- VALUE "FileVersion", "1.0.0"
+ VALUE "FileVersion", APP_VERSION
+ VALUE "ProductVersion", APP_VERSION
  END
  END
  BLOCK "VarFileInfo"

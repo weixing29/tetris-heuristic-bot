@@ -1,23 +1,20 @@
-# tetris-heuristic-bot
+# Block Rush · 方块街机
 
-**一个确定性启发式驱动的俄罗斯方块 AI：Node 与浏览器共用同一份内核，并附零依赖的无头浏览器验证工具。**
+[下载 Windows 单文件版](https://github.com/weixing29/tetris-heuristic-bot/releases/latest/download/BlockRush.exe) · [版本记录](CHANGELOG.md) · [桌面版构建说明](native/README.md)
 
-纯本地运行，不联网、无 API 调用、无第三方依赖（只用 Node 内置模块，浏览器用原生 Canvas）。
+![Windows 桌面版](native/desktop.png)
 
-![自动对局截图](screenshot.png)
+双击运行，按 Enter 开始，B 切换 AI，P 暂停，R 重开。方向键移动和旋转，空格硬降。原生 C / Win32 桌面版可离线运行，已在 Windows 11 x64 上测试。
 
-> 上图为无头 Chromium 实跑 1212 块后的状态：483 消行、棋盘接近全空。
-> 生成命令：`node shot.mjs screenshot.png 1200 1`
-
----
+发布版使用项目自签名证书，Windows 默认不信任该证书。请从 GitHub Releases 下载并对照同版本 SHA256SUMS.txt 核验文件。无需安装证书。
 
 ## 这个项目是什么
 
 一个俄罗斯方块自动对局实验台。核心不是"能玩"，而是**怎么证明它真的会玩**：
 
-- **单一内核**：`engine.mjs` 是唯一的棋盘/形状/落点/特征实现，Node 与网页共用。
+- **JavaScript 共享内核**：`engine.mjs` 是唯一的棋盘/形状/落点/特征实现，Node 与网页共用。
   网页没有自己那份内核 —— 由 `build-page.mjs` 在构建时把内核内联进 HTML。
-- **可验证**：`selftest.mjs` 提供 115 项断言（几何、不变量、消行）+ **行为判据**（每块消行 > 0.30）。
+- **可验证**：`selftest.mjs` 提供 122 项断言（几何、不变量、消行）+ **行为判据**（每块消行 > 0.30）。
 - **可复核**：`cdp.mjs` 用 Node 内置 WebSocket 直接说 CDP 协议，在无头 Chromium 里实跑网页 bot 并读回战绩。
 
 ## 实测表现
@@ -35,15 +32,15 @@
 
 ¹ 达到 3000 块的测试上限时仍未结束。合计 **每块平均消行 0.397**。
 
-网页端（无头 Chromium 实跑）与 Node 端数字**完全一致** —— 因为跑的是同一份内核。
+以上数据使用网页端按键模拟。原生版用相同的移动规则进行回归测试。Node 自测直接放置方块，在高堆叠时结果可能不同。
 
 ## 快速开始
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/weixing29/tetris-heuristic-bot.git
 cd tetris-heuristic-bot
 
-node selftest.mjs                          # 115 项断言 + 行为测试
+node selftest.mjs                          # 122 项断言 + 行为测试
 node cdp.mjs play --pieces 200             # 无头浏览器里跑网页 bot 并打印战绩
 node cdp.mjs play --pieces 120 --animate   # 有动画（可肉眼观察）
 node shot.mjs screenshot.png 1200 1        # 连打 1200 块并出一张截图
@@ -59,10 +56,10 @@ node build-page.mjs                        # 改了 engine.mjs 后必须重跑
 ## 文件结构
 
 ```
-engine.mjs        唯一内核：grid[row][col] 布尔棋盘、7-bag 随机、落点枚举、评分特征
+engine.mjs        JavaScript 内核：grid[row][col] 布尔棋盘、7-bag 随机、落点枚举、评分特征
 tetris.html       页面：渲染 + 输入 + BOT（内核区由构建脚本生成）
 build-page.mjs    把 engine.mjs 内联进 tetris.html，保证只有一份实现
-selftest.mjs      115 项断言 + 行为判据
+selftest.mjs      122 项断言 + 行为判据
 cdp.mjs           零依赖 CDP 客户端：无头浏览器实跑 / 截图 / 求值
 shot.mjs          一条命令出图：启动 → 连打 → 截图 → 退出（同一会话内完成）
 tune.mjs          权重搜索（基于 engine.mjs）

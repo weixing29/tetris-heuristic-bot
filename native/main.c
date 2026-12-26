@@ -3,6 +3,9 @@
 #include <windows.h>
 #include <windowsx.h>
 #include "native_game.h"
+#include "build/version.h"
+#define WIDE_LITERAL(v) L##v
+#define WIDE(v) WIDE_LITERAL(v)
 
 enum {W=1100,H=720};
 static HDC dc;
@@ -215,7 +218,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR args,int show){
     RECT rect={0,0,width,width*H/W};
     AdjustWindowRect(&rect,WS_OVERLAPPEDWINDOW,FALSE);
     int w=rect.right-rect.left,h=rect.bottom-rect.top;
-    HWND win=CreateWindowW(wc.lpszClassName,L"Block Rush  |  方块街机",WS_OVERLAPPEDWINDOW,
+    HWND win=CreateWindowW(wc.lpszClassName,L"Block Rush  v" WIDE(APP_VERSION) L"  |  方块街机",WS_OVERLAPPEDWINDOW,
         (area.right+area.left-w)/2,(area.bottom+area.top-h)/2,w,h,NULL,NULL,inst,NULL);
     if(!win)return 3;
     ShowWindow(win,show);UpdateWindow(win);
